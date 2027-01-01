@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#184757">
-<title>SIGNAL//LAB — RF Engineering Lab</title>
+<title>Frank's RF Lab</title>
 <meta name="description" content="Interactive RF lab: Yagi-Uda, linear and planar arrays, 3D oscilloscope, 3D missile radar — built with Three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +20,7 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="logo" href="#top">SIGNAL<span>//</span>LAB</a>
+  <a class="logo" href="#top">Frank's <span>RF</span> Lab</a>
   <nav>
     <a href="#lab">Antenna<span class="long"> Lab</span></a><a href="#scope"><span class="long">Oscilloscope</span><span class="short">Scope</span></a>
     <a href="#radar">Radar</a><a href="#about">About</a><a href="#theory">Theory</a><a href="#contact">Contact</a>
@@ -117,12 +117,19 @@
     </div>
   </div>
   </div>
-  <p class="note">The glowing shape on the antenna is the same pattern in 3D: the further it reaches from the array, the stronger the field that way. The round graph is the slice marked by the white line on that shape, seen from above (from the side for the linear array). Angles run clockwise from straight ahead, and the amber dot is the angle you set. Front-to-back = peak ÷ radiation 180° behind the beam, in dB — a real Yagi suppresses the back because of its reflector. Gain is computed by integrating the 3D pattern over a sphere.</p>
+  <ol class="note">
+    <li>The glowing shape on the antenna is the radiation pattern in 3D: the further it reaches from the array, the stronger the field in that direction.</li>
+    <li>The round graph is the slice marked by the white line on that shape, seen from above (from the side for the linear array).</li>
+    <li>Angles run clockwise from straight ahead (straight up for the linear array), and the amber dot is the angle you set.</li>
+    <li>Front-to-back = peak ÷ radiation 180° behind the beam, in dB. A real Yagi suppresses the back because of its reflector.</li>
+    <li>Gain is computed by integrating the 3D pattern over a sphere, assuming no losses.</li>
+    <li>The km range is how far along the beam a simple receiver (0 dBi antenna) still picks up −80 dBm in free space. Real range is usually shorter because of obstacles and the horizon.</li>
+  </ol>
 </section>
 
 <!-- OSCILLOSCOPE -->
 <section class="panel" id="scope">
-  <div class="panel-head"><h2>Oscilloscope</h2><p>A bench scope in 3D, probing the output of a small circuit board. On the scope’s own screen: time-domain on top, spectrum below. Sine, square, AM and FM — change the carrier, modulation and depth and watch both views agree.</p></div>
+  <div class="panel-head"><h2>Oscilloscope</h2><p>A bench scope in 3D, probing the output of a small circuit board. On the scope’s own screen: time domain on top, spectrum below. Sine, square, AM and FM — change the carrier, modulation and depth and watch both views agree.</p></div>
   <div class="panel-grid instrument">
     <div class="stage-col">
       <div class="scope-col"><div class="stage"><canvas id="scope3d" aria-label="3D oscilloscope probing a circuit board"></canvas><canvas id="scopeScreen" aria-hidden="true"></canvas></div>
@@ -165,7 +172,7 @@
       <div class="actions"><button class="btn primary" id="btnRunStop">Stop</button><button class="btn" id="btnAuto">Auto setup</button></div>
     </aside>
   </div>
-  <p class="aside-note">AM spreads the carrier into two sidebands at f<sub>c</sub> ± f<sub>m</sub>. FM spreads it into many Bessel sidebands — the wider the deviation (depth), the wider the spectrum. Square waves show odd harmonics falling as 1/n.</p>
+  <p class="aside-note">AM adds two sidebands around the carrier, at f<sub>c</sub> ± f<sub>m</sub>. FM spreads the carrier into many Bessel sidebands — the wider the deviation (depth), the wider the spectrum. A square wave with a 50% duty cycle shows only odd harmonics, falling as 1/n.</p>
 </section>
 
 <!-- RADAR -->
@@ -206,7 +213,7 @@
       <div class="track-log" id="trackLog"><span>Track log</span> awaiting first return…</div>
     </div>
   </div>
-  <p class="aside-note">Detection happens only when the rotating beam sweeps across the missile <em>and</em> it is inside range. Range = <code>c·Δt / 2</code>. Narrower beams detect later and less often.</p>
+  <p class="aside-note">Detection happens only when the rotating beam sweeps across the missile <em>and</em> it is inside range. Range = <code>c·Δt / 2</code>, where Δt is the echo's round-trip time. A narrower beam spends less time on each target per turn. Mechanically rotating the antenna is slow and tedious, and who knows how many missiles have already escaped! That's why we prefer to scan electronically with a phased array, whose beam direction can be changed in microseconds.</p>
 </section>
 
 <!-- ABOUT ME: replace the text between the <p> tags. Add or remove <p>…</p> lines freely. -->
@@ -214,9 +221,9 @@
   <div class="about">
     <h2>About me</h2>
     <div>
-      <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-      <p>Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
-      <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
+      <p>I am an RF engineer with a passion for antennas, RF, physics and electronics.</p>
+      <p>In my everyday job, I work with antennas, phased arrays and a lot of measuring equipment, such as VNAs, spectrum analyzers and anechoic chambers. With the help of AI, I can illustrate what I deal with in my daily work on a nice little website.</p>
+      <p>If you are interested in my work or want to talk about science, feel free to reach out through the email link below.</p>
     </div>
   </div>
 </section>
@@ -225,7 +232,7 @@
 <section class="panel" id="theory">
   <div class="panel-head"><h2>Field notes</h2><p>Three ideas that run the whole lab.</p></div>
   <div class="notes">
-    <article><span class="eq">λ = c / f</span><h3>Wavelength</h3><p>Frequency up, wavelength down. At 30 MHz λ is 10 metres — a dipole needs a 5 m arm. At 6 GHz it fits in a fingernail.</p></article>
+    <article><span class="eq">λ = c / f</span><h3>Wavelength</h3><p>Frequency up, wavelength down. At 30 MHz, λ is 10 meters, so a half-wave dipole is about 5 m long. At 6 GHz, it is only about 2.5 cm. This assumes free space. In a different medium, such as water, waves travel more slowly, so the wavelength is shorter.</p></article>
     <article><span class="eq">S = E × H</span><h3>Fields and power</h3><p>The electric and magnetic fields are perpendicular to each other and to the direction of travel. That cross product <em>is</em> the Poynting vector.</p></article>
     <article><span class="eq">P<sub>r</sub> ∝ 1 / R⁴</span><h3>Radar equation</h3><p>Received power falls with the fourth power of range. Double the distance, get 1/16 the echo. In full: P<sub>r</sub> ∝ P<sub>t</sub>·G<sub>t</sub>·G<sub>r</sub>·λ² / R⁴.</p></article>
   </div>

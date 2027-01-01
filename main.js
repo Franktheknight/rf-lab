@@ -300,6 +300,12 @@ function patternStats() {
   const gainDb = 10 * Math.log10(4 * Math.PI * peak3 * peak3 / full.sum);
   return { vals, peakAng, peak3, hpbw, ftbDb: state.ant === 'planar' ? Infinity : Math.min(60, ftbDb), sllDb: sll > peak * 0.001 ? 20 * Math.log10(sll / peak) : -Infinity, gainDb };
 }
+/* Free-space range along the beam (Friis): how far away a 0 dBi receiver still gets -80 dBm. */
+const RX_DBM = -80; let peakGainDb = 0;
+function updateRange() {
+  const txDbm = 10 * Math.log10(state.power * 1000), km = lambda() / (4 * Math.PI) * 10 ** ((txDbm + peakGainDb - RX_DBM) / 20) / 1000;
+  $('statRange').textContent = km >= 100 ? Math.round(km).toLocaleString('en-US') : km.toFixed(1);
+}
 function drawPattern() {
   const c = $('patternCanvas'), ctx = c.getContext('2d'), W = 320, H = 320, cx = W / 2, cy = H / 2, R = W / 2 - 18;
   const st = patternStats(); ctx.setTransform(c.width / W, 0, 0, c.height / H, 0, 0); ctx.lineWidth = 1;
@@ -318,6 +324,7 @@ function drawPattern() {
   }
   ctx.closePath(); ctx.fillStyle = 'rgba(57,255,154,.14)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.75; ctx.stroke();
   ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx + Math.cos((beam + zero) * D2R) * R, cy + Math.sin((beam + zero) * D2R) * R, 4, 0, Math.PI * 2); ctx.fill();
+  peakGainDb = st.gainDb; updateRange();
   $('statGain').textContent = '+' + st.gainDb.toFixed(1) + ' dBi';
   $('statHpbw').textContent = st.hpbw.toFixed(1) + '°';
   $('statFtb').textContent = isFinite(st.ftbDb) ? st.ftbDb.toFixed(1) + ' dB' : '∞ (ideal)';
@@ -386,7 +393,7 @@ function sync() {
   $('statLambda').textContent = lambda() >= 1 ? lambda().toFixed(2) : (lambda() * 100).toFixed(1);
   $('statLambda').nextElementSibling.textContent = lambda() >= 1 ? 'm λ' : 'cm λ';
   $('outPower').textContent = state.power.toFixed(1) + ' W'; $('statPower').textContent = state.power.toFixed(1);
-  $('statRange').textContent = (state.power * 0.82).toFixed(1);
+  updateRange();
 }
 function syncArrayUI() {
   const a = state.array;
@@ -404,8 +411,8 @@ function syncArrayUI() {
   else { el.min = 1; el.max = 12; $('lblElements').firstChild.textContent = 'Elements '; $('elementsScale').innerHTML = '<i>1 · single</i><i>12</i>'; $('lblBeam').firstChild.textContent = 'Beam angle (steer) '; $('beamScale').innerHTML = '<i>-75°</i><i>broadside</i><i>+75°</i>'; }
   $('antLegend').innerHTML = state.ant === 'yagi'
     ? 'Yagi-Uda · end-fire. Back element = <b style="color:var(--red)">Reflector</b> (longest, passive) · <b style="color:var(--grn)">Driven</b> (fed) · <b style="color:var(--cyan)">Directors</b> (shorter, passive, forward). It cannot steer by phase — rotate the boom.'
-    : state.ant === 'linear' ? 'Linear array · dipoles on a boom, steered by phase. More elements / wider spacing = narrower beam, higher gain.'
-    : 'Planar array · rows × columns of vertical dipoles, steered in azimuth and elevation by phase. The ground plane λ/4 behind them reflects the back lobe forward: one beam, about 3 dB more gain. It is modelled as infinite, so nothing leaks behind; a real panel leaks a little.';
+    : state.ant === 'linear' ? 'Linear array · dipoles on a boom, steered by phase. More elements / wider spacing = narrower beam, higher gain, until grating lobes appear.'
+    : 'Planar array · rows × columns of vertical dipoles, steered in azimuth and elevation by phase. The ground plane λ/4 behind them reflects the back lobe forward: one beam, about 3 dB more gain. It is modeled as infinite, so nothing leaks behind; a real panel leaks a little.';
 }
 const paintRange = r => r.style.setProperty('--fill', ((+r.value - +r.min) / (+r.max - +r.min) * 100) + '%');
 const paintRanges = () => document.querySelectorAll('input[type=range]').forEach(paintRange);
@@ -569,14 +576,14 @@ whenNear($('scope3d'), async () => {
   }
   // Phosphor glow from two wide faint strokes: far cheaper than canvas shadowBlur.
   const glowStroke = (rgb, w) => { for (const [k, a] of [[4, 0.1], [2.2, 0.22], [1, 1]]) { sctx.strokeStyle = `rgba(${rgb},${a})`; sctx.lineWidth = w * k; sctx.stroke(); } };
-  let lastSpec = '', mags;
+  let lastSpec = '', spec;
   function drawScreen(dt) {
     const S = window.Scope; if (!S || !window.waveAt) return;
     if (S.running) S.phase = (S.phase || 0) + 0.72 * dt;
     const splitY = 292;
     if (!S.persist || !S.running) { sctx.fillStyle = '#020805'; sctx.fillRect(0, 0, W, H); }
     else { sctx.fillStyle = 'rgba(2,8,5,.30)'; sctx.fillRect(0, 0, W, H); }
-    const vpx = window.VDIV[S.vdiv - 1] * (splitY / 10), span = window.spanSec();
+    const vpx = splitY / 10 / window.VDIV[S.vdiv - 1], span = window.spanSec();
     if (S.grid) {
       sctx.strokeStyle = 'rgba(57,255,154,.22)'; sctx.lineWidth = 1;
       for (let i = 0; i <= 10; i++) {
@@ -603,14 +610,13 @@ whenNear($('scope3d'), async () => {
     const base = H - 34, top = splitY + (big ? 38 : 26);
     sctx.strokeStyle = 'rgba(62,230,255,.18)';
     for (let i = 1; i < 5; i++) { sctx.beginPath(); sctx.moveTo(0, top + (base - top) * i / 5); sctx.lineTo(W, top + (base - top) * i / 5); sctx.stroke(); }
-    if (window.spectrum && window.sampleWaveform) {
+    if (window.spectrum) {
       const specKey = [S.type, S.freq, S.amp, S.mod, S.depth, S.duty].join();
-      if (specKey !== lastSpec) { lastSpec = specKey; mags = window.spectrum(window.sampleWaveform(1024), 128); } // only when the signal changes
-      const max = Math.max(0.01, ...mags);
-      const fMax = Math.max(S.freq * 6, S.freq + S.mod * 6);
+      if (specKey !== lastSpec) { lastSpec = specKey; spec = window.spectrum(241); } // only when the signal changes
+      const { f0, f1, mags } = spec, max = Math.max(0.01, ...mags);
       sctx.beginPath();
-      for (let x = 0; x <= W; x += 2) {
-        const k = Math.round(x / W * 127), m = mags[Math.min(127, Math.max(1, k))] / max;
+      for (let x = 0; x <= W; x += 3) {
+        const m = mags[x / 3] / max;
         const y = base - Math.pow(m, 0.7) * (base - top - 6);
         x ? sctx.lineTo(x, y) : sctx.moveTo(x, y);
       }
@@ -618,8 +624,8 @@ whenNear($('scope3d'), async () => {
       sctx.fillStyle = 'rgba(62,230,255,.16)'; sctx.fill();
       glowStroke('62,230,255', 2);
       sctx.fillText(`FFT · fc ${(S.freq / 1000).toFixed(2)} kHz · fm ${S.mod} Hz`, 12, splitY + (big ? 28 : 18));
-      sctx.fillText('0', 8, H - 10); sctx.textAlign = 'right'; sctx.fillText((fMax / 1000).toFixed(1) + ' kHz', W - 12, H - 10); sctx.textAlign = 'left';
-      if (!big) sctx.fillText(S.type === 'am' ? 'sidebands: fc ± fm' : S.type === 'fm' ? 'Bessel sidebands — wider with depth' : S.type === 'square' ? 'odd harmonics 1/n' : 'single carrier peak', 40, H - 10);
+      sctx.fillText(f0 ? (f0 / 1000).toFixed(2) + ' kHz' : '0', 8, H - 10); sctx.textAlign = 'right'; sctx.fillText((f1 / 1000).toFixed(2) + ' kHz', W - 12, H - 10); sctx.textAlign = 'left';
+      if (!big) sctx.fillText(S.type === 'am' ? 'sidebands: fc ± fm' : S.type === 'fm' ? 'Bessel sidebands — wider with depth' : S.type === 'square' ? (S.duty === 0.5 ? 'odd harmonics 1/n' : 'harmonics of fc') : 'single carrier peak', 130, H - 10);
     }
     if (big) zctx.drawImage(live, 0, 0);
   }
