@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#184757">
+<title>SIGNAL//LAB — RF Engineering Lab</title>
+<meta name="description" content="Interactive RF lab: Yagi-Uda, linear and planar arrays, 3D oscilloscope, 3D missile radar — built with Three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/geometries/RoundedBoxGeometry.js">
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="#top">SIGNAL<span>//</span>LAB</a>
+  <nav>
+    <a href="#lab">Antenna<span class="long"> Lab</span></a><a href="#scope"><span class="long">Oscilloscope</span><span class="short">Scope</span></a>
+    <a href="#radar">Radar</a><a href="#about">About</a><a href="#theory">Theory</a><a href="#contact">Contact</a>
+  </nav>
+  <div class="status"><span class="dot"></span><span id="clock">--:--:--</span></div>
+</header>
+
+<main id="top">
+<!-- ANTENNA LAB -->
+<section class="hero" id="lab">
+  <div class="hero-copy">
+    <h1>See radio waves move.</h1>
+    <div class="intro" aria-live="polite">
+      <p class="lede active" data-intro="yagi">A <strong>Yagi-Uda</strong> is the classic rooftop TV antenna. Only one element is powered: a reflector behind it and a row of directors in front shape its signal into a single forward beam. To aim it, you turn the whole boom.</p>
+      <p class="lede" data-intro="linear">A <strong>linear array</strong> is a row of identical dipoles, all powered. Shift the timing between them and the beam tilts while the antenna stays still. With nothing behind the row, a matching beam leaves the opposite side.</p>
+      <p class="lede" data-intro="planar">A <strong>planar array</strong> spreads dipoles over a flat grid, so it can steer left, right, up and down without moving. The ground plane behind them sends everything forward in one tight beam, as in modern radar and 5G panels.</p>
+    </div>
+  </div>
+
+  <div class="instrument">
+  <div class="stage-wrap">
+    <div class="scene-box">
+      <canvas id="scene" aria-label="3D antenna, drag to orbit"></canvas>
+      <div class="antenna-pick" role="group" aria-label="Antenna type">
+        <button data-ant="yagi" class="active">Yagi-Uda</button>
+        <button data-ant="linear">Linear</button>
+        <button data-ant="planar">Planar</button>
+      </div>
+      <div class="hero-stats">
+        <div><b id="statFreq">2.40</b><span>GHz</span></div>
+        <div><b id="statLambda">12.5</b><span>cm λ</span></div>
+        <div><b id="statPower">10.0</b><span>W TX</span></div>
+        <div><b id="statRange">8.2</b><span>km range</span></div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn" id="btnRotate">Slow orbit</button>
+        <button class="btn" id="btnResetView">Reset view</button>
+      </div>
+    </div>
+    <aside class="pattern-panel" aria-label="Radiation pattern">
+      <h3>Radiation pattern</h3>
+      <p class="pattern-sub" id="patternMeta">—</p>
+      <canvas id="patternCanvas" width="640" height="640"></canvas>
+      <div class="pattern-stats">
+        <div><span>Peak gain</span><b id="statGain">—</b></div>
+        <div><span>Beamwidth (HPBW)</span><b id="statHpbw">—</b></div>
+        <div><span>Front-to-back</span><b id="statFtb">—</b></div>
+        <div><span>Sidelobe</span><b id="statSll">—</b></div>
+      </div>
+    </aside>
+  </div>
+  <p class="stage-note" id="antLegend"></p>
+  <div class="lab-deck plate" role="group" aria-label="Antenna controls">
+  <div class="controls">
+    <label>Carrier frequency <output id="outFreq">2.40 GHz</output>
+      <input id="freq" type="range" min="30" max="6000" value="2400" step="10">
+      <span class="scale"><i>30 MHz · VHF</i><i>6 GHz</i></span>
+    </label>
+    <label>Transmit power <output id="outPower">10 W</output>
+      <input id="power" type="range" min="0.1" max="100" value="10" step="0.1">
+      <span class="scale"><i>0.1 W</i><i>100 W</i></span>
+    </label>
+    <label id="lblElements">Elements <output id="outElements">6</output>
+      <input id="elements" type="range" min="3" max="10" step="1" value="6">
+      <span class="scale" id="elementsScale"><i>3 · 1 director</i><i>10 · 8 directors</i></span>
+    </label>
+    <label>Element spacing <output id="outSpacing">0.40 λ</output>
+      <input id="spacing" type="range" min="0.25" max="1.5" step="0.05" value="0.4">
+      <span class="scale"><i>0.25 λ</i><i>1.5 λ · grating lobes</i></span>
+    </label>
+    <label id="lblBeam">Beam angle <output id="outBeam">0°</output>
+      <input id="beam" type="range" min="-75" max="75" step="1" value="0">
+      <span class="scale" id="beamScale"><i>-75°</i><i>forward / broadside</i><i>+75°</i></span>
+    </label>
+    <div class="toggles">
+      <label class="chk"><input type="checkbox" id="showLobe" checked> 3D pattern</label>
+      <label class="chk"><input type="checkbox" id="showGrid" checked> Grid</label>
+      <label class="chk"><input type="checkbox" id="showLabels" checked> Labels</label>
+    </div>
+  </div>
+  <div class="controls array-controls planar-only" id="planarControls" hidden>
+    <label>Rows (vertical) <output id="outRows">3</output>
+      <input id="rows" type="range" min="2" max="6" step="1" value="3">
+      <span class="scale"><i>2</i><i>6</i></span>
+    </label>
+    <label>Columns (horizontal) <output id="outCols">4</output>
+      <input id="cols" type="range" min="2" max="6" step="1" value="4">
+      <span class="scale"><i>2</i><i>6</i></span>
+    </label>
+    <label>Elevation (beam up/down) <output id="outElev">0°</output>
+      <input id="elev" type="range" min="-30" max="30" step="1" value="0">
+      <span class="scale"><i>-30°</i><i>level</i><i>+30°</i></span>
+    </label>
+    </div>
+  </div>
+  </div>
+  <p class="note">The glowing shape on the antenna is the same pattern in 3D: the further it reaches from the array, the stronger the field that way. The round graph is the slice marked by the white line on that shape, seen from above (from the side for the linear array). Angles run clockwise from straight ahead, and the amber dot is the angle you set. Front-to-back = peak ÷ radiation 180° behind the beam, in dB — a real Yagi suppresses the back because of its reflector. Gain is computed by integrating the 3D pattern over a sphere.</p>
+</section>
+
+<!-- OSCILLOSCOPE -->
+<section class="panel" id="scope">
+  <div class="panel-head"><h2>Oscilloscope</h2><p>A bench scope in 3D, probing the output of a small circuit board. On the scope’s own screen: time-domain on top, spectrum below. Sine, square, AM and FM — change the carrier, modulation and depth and watch both views agree.</p></div>
+  <div class="panel-grid instrument">
+    <div class="stage-col">
+      <div class="scope-col"><div class="stage"><canvas id="scope3d" aria-label="3D oscilloscope probing a circuit board"></canvas><canvas id="scopeScreen" aria-hidden="true"></canvas></div>
+      <canvas id="scopeZoom" aria-label="Oscilloscope screen, enlarged"></canvas></div>
+    </div>
+    <aside class="deck plate">
+      <div class="reads">
+        <div class="read"><span>CH1</span><b id="oscFreq">1.00 kHz</b><small>carrier</small></div>
+        <div class="read"><span>Amplitude</span><b id="oscAmp">2.00 Vpp</b><small id="oscRms">RMS 0.71 V</small></div>
+        <div class="read warn"><span>Status</span><b id="oscStatus">Run</b><small id="oscNote">Triggered · 50 Ω</small></div>
+      </div>
+      <label>Waveform
+        <select id="waveType">
+          <option value="sine">Sine (CW)</option><option value="square">Square</option>
+          <option value="am">AM modulated</option><option value="fm">FM modulated</option>
+        </select>
+      </label>
+      <div class="knobs">
+      <label>Carrier <output id="outFreq2">1.00 kHz</output>
+        <input id="carrier" type="range" min="100" max="5000" step="50" value="1000"></label>
+      <label>Amplitude <output id="outAmp">1.0 V</output>
+        <input id="amp" type="range" min="0.1" max="3" step="0.1" value="1"></label>
+      <label>Modulation <output id="outMod">120 Hz</output>
+        <input id="modRate" type="range" min="10" max="1000" step="10" value="120"></label>
+      <label id="lblDepth">Mod. depth <output id="outDepth">50%</output>
+        <input id="depth" type="range" min="0" max="100" step="5" value="50"></label>
+      <label id="lblDuty">Duty cycle <output id="outDuty">50%</output>
+        <input id="duty" type="range" min="10" max="90" step="5" value="50"></label>
+      <label>Vertical <output id="outVdiv">0.5 V/div</output>
+        <input id="vdiv" type="range" min="1" max="5" step="1" value="3"></label>
+      <label>Horizontal <output id="outSdiv">0.2 ms/div</output>
+        <input id="sdiv" type="range" min="1" max="5" step="1" value="3"></label>
+      <label>Trigger level <output id="outTrig">0.0 V</output>
+        <input id="trigLevel" type="range" min="-1" max="1" step="0.1" value="0"></label>
+      </div>
+      <div class="toggles">
+        <label class="chk"><input type="checkbox" id="oscGrid" checked> Graticule</label>
+        <label class="chk"><input type="checkbox" id="oscPersist" checked> Persistence</label>
+      </div>
+      <div class="actions"><button class="btn primary" id="btnRunStop">Stop</button><button class="btn" id="btnAuto">Auto setup</button></div>
+    </aside>
+  </div>
+  <p class="aside-note">AM spreads the carrier into two sidebands at f<sub>c</sub> ± f<sub>m</sub>. FM spreads it into many Bessel sidebands — the wider the deviation (depth), the wider the spectrum. Square waves show odd harmonics falling as 1/n.</p>
+</section>
+
+<!-- RADAR -->
+<section class="panel" id="radar">
+  <div class="panel-head"><h2>Missile detection radar</h2><p>A rotating X-band radar. Until the sweep illuminates a missile, you only see a glowing <b>dot</b>. Once detected, the full 3D missile appears, tracked with a trail. Undetected missiles that reach the ground get through.</p></div>
+  <div class="panel-grid instrument">
+    <aside class="deck plate">
+      <div class="reads">
+        <div class="read"><span>Sweep</span><b id="radarSweep">6.0 rev/min</b><small>X-band · 9.4 GHz</small></div>
+        <div class="read"><span>Detected</span><b id="radarCount">0</b><small id="radarLock">No lock yet</small></div>
+        <div class="read warn"><span>Undetected</span><b id="radarUndetected">0</b><small>dots only — not yet illuminated</small></div>
+        <div class="read"><span>Score</span><b id="radarScore">0</b><small>Detected tracks</small></div>
+      </div>
+      <div class="knobs">
+      <label>Detection range <output id="outRange">120 km</output>
+        <input id="rangeKm" type="range" min="40" max="200" step="10" value="120"></label>
+      <label>Beamwidth <output id="outBeamwidth">12°</output>
+        <input id="beamwidth" type="range" min="4" max="40" step="2" value="12"></label>
+      <label>Sweep speed <output id="outSweep">6 rev/min</output>
+        <input id="sweepSpeed" type="range" min="2" max="20" step="1" value="6"></label>
+      <label>New missile <output id="outSpawn">Every 6 s</output>
+        <input id="spawn" type="range" min="2" max="12" step="1" value="6"></label>
+      <label>Missile speed <output id="outSpeed2">Mach 2.3</output>
+        <input id="missileSpeed" type="range" min="1" max="4" step="0.1" value="2.3"></label>
+      </div>
+      <div class="toggles">
+        <label class="chk"><input type="checkbox" id="radarTrails" checked> Trails</label>
+        <label class="chk"><input type="checkbox" id="radarPaused"> Pause sweep</label>
+      </div>
+      <div class="actions"><button class="btn primary" id="btnLaunch">Launch missile</button><button class="btn" id="btnClearRadar">Clear tracks</button></div>
+    </aside>
+    <div class="stage-col">
+      <div class="stage">
+        <canvas id="radar3d" aria-label="3D radar detecting missiles, drag to orbit"></canvas>
+        <div class="key"><span><i class="legend-dot"></i>Undetected</span><span><i class="legend-model"></i>Detected</span></div>
+        <div class="hud" id="radarHud"></div>
+      </div>
+      <div class="track-log" id="trackLog"><span>Track log</span> awaiting first return…</div>
+    </div>
+  </div>
+  <p class="aside-note">Detection happens only when the rotating beam sweeps across the missile <em>and</em> it is inside range. Range = <code>c·Δt / 2</code>. Narrower beams detect later and less often.</p>
+</section>
+
+<!-- ABOUT ME: replace the text between the <p> tags. Add or remove <p>…</p> lines freely. -->
+<section class="panel" id="about">
+  <div class="about">
+    <h2>About me</h2>
+    <div>
+      <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
+      <p>Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+      <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
+    </div>
+  </div>
+</section>
+
+<!-- FIELD NOTES -->
+<section class="panel" id="theory">
+  <div class="panel-head"><h2>Field notes</h2><p>Three ideas that run the whole lab.</p></div>
+  <div class="notes">
+    <article><span class="eq">λ = c / f</span><h3>Wavelength</h3><p>Frequency up, wavelength down. At 30 MHz λ is 10 metres — a dipole needs a 5 m arm. At 6 GHz it fits in a fingernail.</p></article>
+    <article><span class="eq">S = E × H</span><h3>Fields and power</h3><p>The electric and magnetic fields are perpendicular to each other and to the direction of travel. That cross product <em>is</em> the Poynting vector.</p></article>
+    <article><span class="eq">P<sub>r</sub> ∝ 1 / R⁴</span><h3>Radar equation</h3><p>Received power falls with the fourth power of range. Double the distance, get 1/16 the echo. In full: P<sub>r</sub> ∝ P<sub>t</sub>·G<sub>t</sub>·G<sub>r</sub>·λ² / R⁴.</p></article>
+  </div>
+  <!-- CONTACT -->
+  <div class="contact" id="contact">
+    <h2>Contact</h2>
+    <a href="mailto:frankli1871@gmail.com">frankli1871@gmail.com</a>
+  </div>
+  <footer>Animations made with Three.js. Code written by Claude and Muse Glimmer, with finishing touches by a human.<br>No transmissions were actually made. All signals simulated locally.</footer>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+<script src="instruments.js"></script>
+</body>
+</html>
