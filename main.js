@@ -32,13 +32,14 @@ const RATIOS = [1.5, 1.25, 1, 0.8, 0.65], FRAME_GAP = 25, SCREEN_GAP = 38; // ms
 let quality = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4 ? 2 : 0;
 const views = [];
 function makeView(cv, renderer, camera, frame, onSize, watch = cv) {
-  const v = { visible: true, dirty: true, frame, resize() {
+  const v = { cv, visible: true, dirty: true, frame, resize() {
     const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(Math.min(devicePixelRatio, RATIOS[quality])); renderer.setSize(w, h, false);
     camera.aspect = w / h; if (onSize) onSize(camera, v); camera.updateProjectionMatrix(); v.dirty = true;
   } };
   new ResizeObserver(v.resize).observe(cv); v.resize();
   new IntersectionObserver(es => { v.visible = es[es.length - 1].isIntersecting; v.dirty = true; }, { rootMargin: '60px' }).observe(watch);
+  cv.addEventListener('webglcontextrestored', () => { v.dirty = v.sized = v.stale = true; }); // phones can drop a scene to save memory; redraw it when it comes back
   views.push(v); slow.skip = 30; return v; // ignore start-up hitches when judging speed
 }
 const slow = { n: 0, sum: 0, skip: 30, last: 0, drew: false };
@@ -64,6 +65,29 @@ requestAnimationFrame(function tick(now) {
 function whenNear(el, init) {
   const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); init(); } }, { rootMargin: '700px' });
   io.observe(el);
+}
+/* A phone may refuse to start a 3D scene, or drop it and never give it back. Rebuild it on a
+   fresh canvas a few times, then offer a button, so nobody has to reload the page. */
+function scene3D(id, init) {
+  let tries = 0;
+  const rebuild = () => {
+    const old = $(id), i = views.findIndex(v => v.cv === old), fresh = old.cloneNode();
+    if (i >= 0) views.splice(i, 1);
+    old.replaceWith(fresh);
+    if (tries < 4) { setTimeout(() => whenNear(fresh, start), 500 * 2 ** tries++); return; }
+    const b = document.createElement('button'); b.className = 'btn retry'; b.textContent = '3D view did not load. Tap to try again';
+    b.onclick = () => { b.remove(); tries = 0; whenNear(fresh, start); };
+    fresh.parentElement.append(b);
+  };
+  const start = async () => {
+    const cv = $(id);
+    try { await init(); } catch (e) { console.warn(id, 'did not start', e); rebuild(); return; }
+    const calm = setTimeout(() => { tries = 0; }, 15000);
+    let wait;
+    cv.addEventListener('webglcontextlost', () => { clearTimeout(calm); clearTimeout(wait); wait = setTimeout(rebuild, 1500); });
+    cv.addEventListener('webglcontextrestored', () => clearTimeout(wait));
+  };
+  whenNear($(id), start);
 }
 // Collapse the static meshes under `root` into one mesh per material, so they cost one draw call each.
 function mergeStatic(root, keep = []) {
@@ -464,7 +488,7 @@ const antView = makeView(canvas, renderer, camera, (now, v) => {
 /* ================= 02 — OSCILLOSCOPE PROBING A CIRCUIT BOARD =================
    The 3D bench is a still: it is drawn once, then again only when its size or a knob changes.
    The live screen is a small 2D canvas laid over the scope's glass, so running it is cheap. */
-whenNear($('scope3d'), async () => {
+scene3D('scope3d', async () => {
   const cv = $('scope3d'), live = $('scopeScreen'), zoom = $('scopeZoom'), zctx = zoom.getContext('2d');
   await Promise.race([Promise.all(['600', '700'].map(w => document.fonts.load(w + ' 20px "Barlow Semi Condensed"'))).catch(() => {}), new Promise(r => setTimeout(r, 1500))]); // panel lettering is painted to canvas
   const r3 = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
@@ -643,7 +667,7 @@ whenNear($('scope3d'), async () => {
 });
 
 /* ================= 03 — 3D MISSILE DETECTION RADAR ================= */
-whenNear($('radar3d'), () => {
+scene3D('radar3d', () => {
   const cv = $('radar3d');
   const r4 = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   const sc4 = new THREE.Scene(); sc4.background = new THREE.Color(SCREEN); sc4.fog = new THREE.Fog(SCREEN, 18, 46);
@@ -725,7 +749,7 @@ whenNear($('radar3d'), () => {
   $('beamwidth').oninput = e => $('outBeamwidth').textContent = e.target.value + '°';
   $('sweepSpeed').oninput = e => { $('outSweep').textContent = e.target.value + ' rev/min'; $('radarSweep').textContent = e.target.value + '.0 rev/min'; };
   $('missileSpeed').oninput = e => $('outSpeed2').textContent = 'Mach ' + (+e.target.value).toFixed(1);
-  $('radarTrails').onchange = e => radar.trails = e.target.checked; radar.trails = true;
+  $('radarTrails').onchange = e => radar.trails = e.target.checked; radar.trails = $('radarTrails').checked;
   let lastT = performance.now();
   makeView(cv, r4, cam4, now => {
     if (now - lastT < FRAME_GAP) return false;
